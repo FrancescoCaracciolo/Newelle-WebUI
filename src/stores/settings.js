@@ -16,6 +16,8 @@ export const useSettingsStore = defineStore('settings', {
     llmSettings: [],
     profiles: [],
     currentProfile: '',
+    modes: [],
+    currentMode: '',
   }),
 
   actions: {
@@ -174,6 +176,27 @@ export const useSettingsStore = defineStore('settings', {
     async importProfile(data) {
       await api.importProfile(data)
       await this.fetchProfiles()
+    },
+
+    async fetchModes() {
+      this.modes = await api.getModes()
+    },
+
+    async fetchCurrentMode() {
+      const res = await api.getCurrentMode()
+      this.currentMode = res.mode
+    },
+
+    async setActiveMode(name) {
+      await api.setActiveMode(name)
+      this.currentMode = name
+      // A mode can force tools on/off and toggle/override prompts, so refetch
+      // those panels to keep the UI in sync after a switch.
+      await Promise.all([
+        this.fetchModes(),
+        this.fetchTools(),
+        this.fetchPrompts(),
+      ])
     },
   },
 })

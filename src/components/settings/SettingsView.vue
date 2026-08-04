@@ -5,6 +5,7 @@ import PromptsPanel from './PromptsPanel.vue'
 import ToolsPanel from './ToolsPanel.vue'
 import InterfacesPanel from './InterfacesPanel.vue'
 import ProfilesPanel from './ProfilesPanel.vue'
+import ModesPanel from './ModesPanel.vue'
 import ScheduledTasksPanel from './ScheduledTasksPanel.vue'
 import LLMPanel from './LLMPanel.vue'
 import TtsPanel from './TtsPanel.vue'
@@ -22,6 +23,7 @@ const tabs = [
   { key: 'tts', label: 'TTS' },
   { key: 'interfaces', label: 'Interfaces' },
   { key: 'profiles', label: 'Profiles' },
+  { key: 'modes', label: 'Modes' },
   { key: 'tasks', label: 'Scheduled Tasks' },
 ]
 
@@ -58,6 +60,7 @@ const settings = useSettingsStore()
         <TtsPanel v-if="activeTab === 'tts'" />
         <InterfacesPanel v-if="activeTab === 'interfaces'" />
         <ProfilesPanel v-if="activeTab === 'profiles'" />
+        <ModesPanel v-if="activeTab === 'modes'" />
         <ScheduledTasksPanel v-if="activeTab === 'tasks'" />
       </div>
     </div>

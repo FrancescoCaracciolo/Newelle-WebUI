@@ -112,6 +112,18 @@ export function switchProfile(profile) {
   return getClient().post('/api/profiles/switch', { profile }).then(r => r.data)
 }
 
+export function getModes() {
+  return getClient().get('/api/modes').then(r => r.data)
+}
+
+export function getCurrentMode() {
+  return getClient().get('/api/modes/current').then(r => r.data)
+}
+
+export function setActiveMode(mode) {
+  return getClient().post('/api/modes/set-active', { mode }).then(r => r.data)
+}
+
 export function getScheduledTasks() {
   return getClient().get('/api/scheduled-tasks').then(r => r.data)
 }

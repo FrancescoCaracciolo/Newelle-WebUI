@@ -15,6 +15,7 @@ const hasChat = computed(() => chats.currentChatId !== null)
 const showStreaming = computed(() => messages.streaming)
 
 const showModelPicker = ref(false)
+const showModePicker = ref(false)
 
 const currentProvider = computed(() =>
   settings.llmProviders.find(p => p.key === settings.llmStatus.provider)
@@ -25,6 +26,8 @@ const providerLabel = computed(() => currentProvider.value?.title || settings.ll
 onMounted(() => {
   settings.fetchLlmStatus()
   settings.fetchLlmProviders()
+  settings.fetchModes()
+  settings.fetchCurrentMode()
 })
 
 async function pickModel(model) {
@@ -42,6 +45,15 @@ function toggleModelPicker() {
   if (showModelPicker.value && !settings.llmModels.length) {
     settings.fetchLlmModels(settings.llmStatus.provider)
   }
+}
+
+async function pickMode(mode) {
+  await settings.setActiveMode(mode.name)
+  showModePicker.value = false
+}
+
+function toggleModePicker() {
+  showModePicker.value = !showModePicker.value
 }
 </script>
 
@@ -69,6 +81,13 @@ function toggleModelPicker() {
             <span class="model-pill-text">{{ providerLabel }}</span>
             <span v-if="currentModel" class="model-pill-sep">/</span>
             <span v-if="currentModel" class="model-pill-model truncate">{{ currentModel }}</span>
+          </button>
+          <button class="model-pill mode-pill" @click="toggleModePicker" :disabled="showStreaming" title="Switch mode">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 1v6m0 10v6M4.22 4.22l4.24 4.24m7.08 7.08l4.24 4.24M1 12h6m10 0h6M4.22 19.78l4.24-4.24m7.08-7.08l4.24-4.24"/>
+            </svg>
+            <span class="model-pill-text">{{ settings.currentMode || 'Normal' }}</span>
           </button>
           <StreamingIndicator v-if="showStreaming" />
         </div>
@@ -99,6 +118,24 @@ function toggleModelPicker() {
               @click="pickModel(m)"
             >
               {{ m.name }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode picker dropdown -->
+      <div v-if="showModePicker" class="model-picker-overlay" @click="showModePicker = false">
+        <div class="model-picker" @click.stop>
+          <div class="picker-section">
+            <div class="picker-label">Modes</div>
+            <button
+              v-for="mode in settings.modes"
+              :key="mode.name"
+              class="picker-item"
+              :class="{ active: mode.current }"
+              @click="pickMode(mode)"
+            >
+              {{ mode.name }}
             </button>
           </div>
         </div>
