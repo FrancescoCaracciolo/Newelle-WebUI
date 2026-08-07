@@ -145,6 +145,7 @@ function toggleModePicker() {
         :messages="messages.messages"
         :streaming-content="messages.streaming ? messages.streamingContent : ''"
         :pending-interaction="messages.pendingInteraction"
+        :tool-results="messages.streaming ? messages.toolResults : []"
       />
       <MessageInput
         :disabled="messages.generating"

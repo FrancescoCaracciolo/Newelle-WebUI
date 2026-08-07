@@ -1,6 +1,8 @@
 <script setup>
-import { ref, nextTick, onBeforeUnmount } from 'vue'
+import { ref, nextTick, onBeforeUnmount, computed } from 'vue'
 import { recognizeSpeech } from '../../api/stt'
+import { uploadChatImage } from '../../api/images'
+import { useChatsStore } from '../../stores/chats'
 import VoiceRecorder from '../../utils/voiceRecorder'
 
 const emit = defineEmits(['send', 'stop', 'regenerate'])
@@ -9,15 +11,35 @@ const props = defineProps({
   streaming: Boolean,
 })
 
+const chats = useChatsStore()
+
 const text = ref('')
 const textarea = ref(null)
 const recordingState = ref('idle')
+const fileInput = ref(null)
+const attaching = ref(false)
+const attachError = ref('')
+// Pending image path(s) to prepend as ```image``` blocks when sending.
+const pendingImages = ref([])
 
 let recorder = null
 
+const hasChat = computed(() => chats.currentChatId !== null)
+
+function buildImageBlock(path) {
+  return '```image\n' + path + '\n```'
+}
+
 function handleSend() {
-  const msg = text.value.trim()
-  if (!msg || props.disabled) return
+  let msg = text.value.trim()
+  if (!msg && !pendingImages.value.length) return
+  if (props.disabled) return
+  // Prepend any pending image blocks, mirroring the desktop app.
+  if (pendingImages.value.length) {
+    const blocks = pendingImages.value.map(buildImageBlock).join('\n')
+    msg = blocks + '\n' + msg
+    pendingImages.value = []
+  }
   emit('send', msg)
   text.value = ''
   nextTick(() => autoResize())
@@ -84,6 +106,40 @@ function cancelRecording() {
   }
 }
 
+function pickImage() {
+  fileInput.value?.click()
+}
+
+async function onImageChanged(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (!file.type.startsWith('image/')) {
+    attachError.value = 'Please select an image file'
+    return
+  }
+  if (!chats.currentChatId) {
+    attachError.value = 'Open or create a chat before attaching an image'
+    return
+  }
+  attaching.value = true
+  attachError.value = ''
+  try {
+    const res = await uploadChatImage(chats.currentChatId, file)
+    if (res?.path) {
+      pendingImages.value = [...pendingImages.value, { path: res.path, name: file.name }]
+    }
+  } catch (err) {
+    attachError.value = err.response?.data?.detail || 'Failed to attach image'
+  } finally {
+    attaching.value = false
+  }
+}
+
+function removePendingImage(idx) {
+  pendingImages.value = pendingImages.value.filter((_, i) => i !== idx)
+}
+
 onBeforeUnmount(() => {
   if (recorder) {
     recorder.cancel()
@@ -93,6 +149,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="message-input-area">
+    <div v-if="pendingImages.length || attachError" class="attach-preview">
+      <div v-for="(img, idx) in pendingImages" :key="img.path" class="attach-chip">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+        <span class="attach-chip-name truncate">{{ img.name }}</span>
+        <button class="attach-chip-remove" @click="removePendingImage(idx)" title="Remove">×</button>
+      </div>
+      <span v-if="attachError" class="attach-error">{{ attachError }}</span>
+    </div>
     <div class="input-container">
       <textarea
         ref="textarea"
@@ -103,7 +171,19 @@ onBeforeUnmount(() => {
         @input="autoResize"
         rows="1"
       ></textarea>
+      <input ref="fileInput" type="file" accept="image/*" class="hidden-input" @change="onImageChanged" />
       <div class="input-actions">
+        <button
+          class="action-btn attach-btn"
+          :class="{ 'busy': attaching }"
+          @click="pickImage"
+          :disabled="attaching || (disabled && !streaming) || !hasChat"
+          title="Attach image"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+          </svg>
+        </button>
         <button
           class="action-btn mic-btn"
           :class="{ 'recording': recordingState === 'recording', 'processing': recordingState === 'processing' }"
@@ -145,7 +225,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             class="send-btn"
-            :disabled="disabled || !text.trim()"
+            :disabled="disabled || (!text.trim() && !pendingImages.length)"
             @click="handleSend"
             title="Send"
           >
@@ -267,5 +347,61 @@ textarea::placeholder {
 .send-btn:disabled {
   background: var(--bg-hover);
   color: var(--text-muted);
+}
+
+.hidden-input {
+  display: none;
+}
+
+.attach-btn:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.attach-btn.busy {
+  color: var(--accent);
+  animation: pulse-mic 1.5s ease-in-out infinite;
+}
+
+.attach-preview {
+  max-width: 800px;
+  margin: 0 auto 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 200px;
+}
+
+.attach-chip-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.attach-chip-remove {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.attach-chip-remove:hover {
+  color: var(--red);
+}
+
+.attach-error {
+  font-size: 12px;
+  color: var(--red);
 }
 </style>

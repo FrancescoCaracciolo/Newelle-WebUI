@@ -13,6 +13,10 @@ export const useMessagesStore = defineStore('messages', {
     generating: false,
     stopStreamFn: null,
     pendingInteraction: null,
+    // Tool display_text entries received during the current stream. Each entry
+    // is { tool, display_text } — the display_text holds markdown (e.g. an
+    // ```image``` block) shown inline while the model keeps generating.
+    toolResults: [],
   }),
 
   actions: {
@@ -55,10 +59,19 @@ export const useMessagesStore = defineStore('messages', {
       this.generating = true
       this.streaming = true
       this.streamingContent = ''
+      this.toolResults = []
 
       this.stopStreamFn = createChatStream(chats.currentChatId, {
         onChunk: (delta) => {
           this.streamingContent = mergeStreamChunk(this.streamingContent, delta)
+        },
+        onTool: (data) => {
+          if (data?.display_text) {
+            this.toolResults = [...this.toolResults, {
+              tool: data.tool,
+              display_text: data.display_text,
+            }]
+          }
         },
         onToolInteraction: (data) => {
           this.pendingInteraction = data
@@ -68,6 +81,7 @@ export const useMessagesStore = defineStore('messages', {
           this.generating = false
           this.stopStreamFn = null
           this.pendingInteraction = null
+          this.toolResults = []
           // Re-fetch full history to get the complete state
           try {
             const history = await chats.fetchHistory(chats.currentChatId)
@@ -82,6 +96,7 @@ export const useMessagesStore = defineStore('messages', {
           this.generating = false
           this.stopStreamFn = null
           this.pendingInteraction = null
+          this.toolResults = []
           console.error('Stream error:', msg)
         },
       })
@@ -117,10 +132,19 @@ export const useMessagesStore = defineStore('messages', {
       this.generating = true
       this.streaming = true
       this.streamingContent = ''
+      this.toolResults = []
 
       this.stopStreamFn = createChatStream(chats.currentChatId, {
         onChunk: (delta) => {
           this.streamingContent = mergeStreamChunk(this.streamingContent, delta)
+        },
+        onTool: (data) => {
+          if (data?.display_text) {
+            this.toolResults = [...this.toolResults, {
+              tool: data.tool,
+              display_text: data.display_text,
+            }]
+          }
         },
         onToolInteraction: (data) => {
           this.pendingInteraction = data
@@ -130,6 +154,7 @@ export const useMessagesStore = defineStore('messages', {
           this.generating = false
           this.stopStreamFn = null
           this.pendingInteraction = null
+          this.toolResults = []
           try {
             const history = await chats.fetchHistory(chats.currentChatId)
             this.setMessages(history)
@@ -143,6 +168,7 @@ export const useMessagesStore = defineStore('messages', {
           this.generating = false
           this.stopStreamFn = null
           this.pendingInteraction = null
+          this.toolResults = []
           console.error('Regenerate stream error:', msg)
         },
       })
@@ -156,6 +182,7 @@ export const useMessagesStore = defineStore('messages', {
       this.streaming = false
       this.generating = false
       this.pendingInteraction = null
+      this.toolResults = []
       apiStopChat()
     },
   },

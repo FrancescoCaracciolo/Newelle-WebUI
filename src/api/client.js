@@ -2,10 +2,12 @@ import axios from 'axios'
 import { useConnectionStore } from '../stores/connection'
 
 let client = axios.create()
+let configuredBaseURL = ''
 
 export function configureClient(baseURL, apiKey) {
+  configuredBaseURL = (baseURL || '').replace(/\/$/, '')
   client = axios.create({
-    baseURL: baseURL.replace(/\/$/, ''),
+    baseURL: configuredBaseURL,
   })
   if (apiKey) {
     client.interceptors.request.use((config) => {
@@ -24,6 +26,14 @@ export function configureClient(baseURL, apiKey) {
       return Promise.reject(err)
     }
   )
+}
+
+export function getClientBaseURL() {
+  return configuredBaseURL
+}
+
+export function getClientApiKey() {
+  return localStorage.getItem('newelle_api_key') || ''
 }
 
 export default function getClient() {

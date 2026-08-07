@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue'
 import { useSettingsStore } from '../../stores/settings'
+import { getSettingType } from '../../utils/settingsTypes'
 
 const settings = useSettingsStore()
 
@@ -57,16 +58,6 @@ async function changeModel(model) {
 async function updateSetting(key, value) {
   providerSettings.value[key] = value
   await settings.setLlmSettings(selectedProvider.value, { [key]: value })
-}
-
-function getSettingType(s) {
-  if (s.type === 'EntrySetting' || s.type === 'entry') return 'entry'
-  if (s.type === 'ToggleSetting' || s.type === 'toggle') return 'toggle'
-  if (s.type === 'ComboSetting' || s.type === 'combo') return 'combo'
-  if (s.type === 'SpinSetting' || s.type === 'spin') return 'spin'
-  if (s.type === 'ScaleSetting' || s.type === 'range') return 'range'
-  if (s.type === 'MultilineEntrySetting' || s.type === 'multilineentry') return 'multiline'
-  return null
 }
 </script>
 

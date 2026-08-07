@@ -2,11 +2,13 @@
 import { ref, watch, nextTick, onMounted } from 'vue'
 import MessageBubble from './MessageBubble.vue'
 import InteractionPrompt from './InteractionPrompt.vue'
+import ToolDisplay from './ToolDisplay.vue'
 
 const props = defineProps({
   messages: Array,
   streamingContent: String,
   pendingInteraction: Object,
+  toolResults: { type: Array, default: () => [] },
 })
 
 const container = ref(null)
@@ -19,7 +21,7 @@ function scrollToBottom() {
   })
 }
 
-watch(() => [props.messages?.length, props.streamingContent, props.pendingInteraction], scrollToBottom)
+watch(() => [props.messages?.length, props.streamingContent, props.pendingInteraction, props.toolResults?.length], scrollToBottom)
 onMounted(scrollToBottom)
 </script>
 
@@ -30,6 +32,11 @@ onMounted(scrollToBottom)
         v-for="(msg, i) in messages"
         :key="i"
         :message="msg"
+      />
+      <ToolDisplay
+        v-for="(tr, i) in toolResults"
+        :key="'tool-' + i"
+        :tool="tr"
       />
       <MessageBubble
         v-if="streamingContent"

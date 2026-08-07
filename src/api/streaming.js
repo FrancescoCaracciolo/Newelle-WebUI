@@ -1,6 +1,6 @@
 import { useConnectionStore } from '../stores/connection'
 
-export function createChatStream(chatId, { onChunk, onToolInteraction, onDone, onError }) {
+export function createChatStream(chatId, { onChunk, onTool, onToolInteraction, onDone, onError }) {
   const connection = useConnectionStore()
   const base = connection.serverUrl.replace(/\/$/, '')
   let url = `${base}/api/chats/${chatId}/stream`
@@ -15,6 +15,8 @@ export function createChatStream(chatId, { onChunk, onToolInteraction, onDone, o
       const parsed = JSON.parse(event.data)
       if (parsed.event === 'chunk' || parsed.event === 'data') {
         onChunk?.(parsed.data)
+      } else if (parsed.event === 'tool') {
+        onTool?.(parsed.data)
       } else if (parsed.event === 'tool_interaction') {
         onToolInteraction?.(parsed.data)
       } else if (parsed.event === 'done' || parsed.event === 'finished') {

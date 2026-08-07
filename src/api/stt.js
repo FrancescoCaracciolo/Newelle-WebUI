@@ -9,3 +9,25 @@ export function recognizeSpeech(audioBlob) {
     },
   }).then(r => r.data)
 }
+
+export function getSttProviders() {
+  return getClient().get('/api/stt/providers').then(r => r.data)
+}
+
+export function getSttStatus() {
+  return getClient().get('/api/stt/status').then(r => r.data)
+}
+
+export function setSttProvider(provider) {
+  return getClient().post('/api/stt/set-provider', { provider }).then(r => r.data)
+}
+
+export function getSttSettings(provider) {
+  const params = provider ? { provider } : {}
+  return getClient().get('/api/stt/settings', { params }).then(r => r.data)
+}
+
+export function setSttSettings(provider, settings) {
+  return getClient().post('/api/stt/settings', { provider, settings }).then(r => r.data)
+}
+

@@ -23,6 +23,24 @@ const consoleExpanded = ref(false)
 
 const segments = computed(() => parseMessageSegments(props.message.Message || ''))
 
+// Tool result Console messages look like:
+//   [Tool: show_image, ID: xxx]\n<output>\n<display_text>
+// The display_text part (e.g. ```image``` blocks) should render inline/visible,
+// not hidden inside the collapsed console block. Split the segments into
+// "display" segments (code/tool/markdown — shown inline) and plain text
+// segments (the raw [Tool: ...] metadata — kept in the collapsed block).
+const consoleDisplaySegments = computed(() => {
+  if (!isConsole.value) return []
+  return segments.value.filter(seg => seg.type === 'code' || seg.type === 'tool')
+})
+const consoleHasDisplay = computed(() => consoleDisplaySegments.value.length > 0)
+// Text segments shown inside the collapsed console block (metadata + raw output).
+const consoleTextSegments = computed(() => {
+  if (!isConsole.value) return []
+  if (!consoleHasDisplay.value) return segments.value
+  return segments.value.filter(seg => seg.type !== 'code' && seg.type !== 'tool')
+})
+
 const tts = useTtsStore()
 const ttsPlaying = ref(false)
 
@@ -114,12 +132,18 @@ async function toggleTts() {
             </svg>
           </div>
           <div v-if="consoleExpanded" class="console-body">
-            <template v-for="(seg, i) in segments" :key="i">
-              <CodeBlockOrWidget v-if="seg.type === 'code'" :code="seg.content" :language="seg.language" />
-              <ToolCallBlock v-else-if="seg.type === 'tool'" :tool="seg.content" />
-              <pre v-else class="console-text">{{ seg.content }}</pre>
+            <template v-for="(seg, i) in consoleTextSegments" :key="i">
+              <pre class="console-text">{{ seg.content }}</pre>
             </template>
           </div>
+        </div>
+        <!-- Display segments (e.g. ```image``` blocks from tool display_text)
+             render inline/visible, outside the collapsed console block. -->
+        <div v-if="consoleHasDisplay" class="console-display">
+          <template v-for="(seg, i) in consoleDisplaySegments" :key="'disp-' + i">
+            <CodeBlockOrWidget v-if="seg.type === 'code'" :code="seg.content" :language="seg.language" />
+            <ToolCallBlock v-else-if="seg.type === 'tool'" :tool="seg.content" />
+          </template>
         </div>
       </template>
       <div v-else class="message-content">
@@ -271,6 +295,13 @@ async function toggleTts() {
   border-top: 1px solid var(--border);
   padding: 10px 14px;
   background: var(--bg-secondary);
+}
+
+.console-display {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .console-text {

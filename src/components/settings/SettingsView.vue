@@ -9,6 +9,9 @@ import ModesPanel from './ModesPanel.vue'
 import ScheduledTasksPanel from './ScheduledTasksPanel.vue'
 import LLMPanel from './LLMPanel.vue'
 import TtsPanel from './TtsPanel.vue'
+import SttPanel from './SttPanel.vue'
+import ExtensionsPanel from './ExtensionsPanel.vue'
+import SkillsPanel from './SkillsPanel.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: 'tools' },
@@ -21,6 +24,9 @@ const tabs = [
   { key: 'tools', label: 'Tools' },
   { key: 'prompts', label: 'Prompts' },
   { key: 'tts', label: 'TTS' },
+  { key: 'stt', label: 'STT' },
+  { key: 'extensions', label: 'Extensions' },
+  { key: 'skills', label: 'Skills' },
   { key: 'interfaces', label: 'Interfaces' },
   { key: 'profiles', label: 'Profiles' },
   { key: 'modes', label: 'Modes' },
@@ -58,6 +64,9 @@ const settings = useSettingsStore()
         <ToolsPanel v-if="activeTab === 'tools'" />
         <PromptsPanel v-if="activeTab === 'prompts'" />
         <TtsPanel v-if="activeTab === 'tts'" />
+        <SttPanel v-if="activeTab === 'stt'" />
+        <ExtensionsPanel v-if="activeTab === 'extensions'" />
+        <SkillsPanel v-if="activeTab === 'skills'" />
         <InterfacesPanel v-if="activeTab === 'interfaces'" />
         <ProfilesPanel v-if="activeTab === 'profiles'" />
         <ModesPanel v-if="activeTab === 'modes'" />

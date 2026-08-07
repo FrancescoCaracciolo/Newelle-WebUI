@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue'
 import { useTtsStore } from '../../stores/tts'
+import { getSettingType } from '../../utils/settingsTypes'
 
 const tts = useTtsStore()
 
@@ -53,16 +54,6 @@ async function playTest() {
 async function stopTest() {
   await tts.stop()
   testPlaying.value = false
-}
-
-function getSettingType(s) {
-  if (s.type === 'EntrySetting' || s.type === 'entry') return 'entry'
-  if (s.type === 'ToggleSetting' || s.type === 'toggle') return 'toggle'
-  if (s.type === 'ComboSetting' || s.type === 'combo') return 'combo'
-  if (s.type === 'SpinSetting' || s.type === 'spin') return 'spin'
-  if (s.type === 'ScaleSetting' || s.type === 'range') return 'range'
-  if (s.type === 'MultilineEntrySetting' || s.type === 'multilineentry') return 'multiline'
-  return null
 }
 </script>
 
