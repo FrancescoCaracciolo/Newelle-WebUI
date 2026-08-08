@@ -1,6 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
-import { useSettingsStore } from '../../stores/settings'
+import { ref } from 'vue'
 import PromptsPanel from './PromptsPanel.vue'
 import ToolsPanel from './ToolsPanel.vue'
 import InterfacesPanel from './InterfacesPanel.vue'
@@ -18,6 +17,7 @@ const props = defineProps({
 })
 
 const activeTab = ref(props.initialTab)
+const modesPanel = ref(null)
 
 const tabs = [
   { key: 'llm', label: 'LLM' },
@@ -33,7 +33,15 @@ const tabs = [
   { key: 'tasks', label: 'Scheduled Tasks' },
 ]
 
-const settings = useSettingsStore()
+function selectTab(tab) {
+  if (
+    activeTab.value === 'modes' &&
+    tab !== 'modes' &&
+    modesPanel.value &&
+    !modesPanel.value.confirmDiscard()
+  ) return
+  activeTab.value = tab
+}
 </script>
 
 <template>
@@ -54,7 +62,7 @@ const settings = useSettingsStore()
           :key="tab.key"
           class="tab-btn"
           :class="{ active: activeTab === tab.key }"
-          @click="activeTab = tab.key"
+          @click="selectTab(tab.key)"
         >
           {{ tab.label }}
         </button>
@@ -69,7 +77,7 @@ const settings = useSettingsStore()
         <SkillsPanel v-if="activeTab === 'skills'" />
         <InterfacesPanel v-if="activeTab === 'interfaces'" />
         <ProfilesPanel v-if="activeTab === 'profiles'" />
-        <ModesPanel v-if="activeTab === 'modes'" />
+        <ModesPanel v-if="activeTab === 'modes'" ref="modesPanel" />
         <ScheduledTasksPanel v-if="activeTab === 'tasks'" />
       </div>
     </div>

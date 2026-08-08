@@ -116,6 +116,26 @@ export function getModes() {
   return getClient().get('/api/modes').then(r => r.data)
 }
 
+export function getMode(name) {
+  return getClient().get(`/api/modes/${encodeURIComponent(name)}`).then(r => r.data)
+}
+
+export function getModeEditorOptions() {
+  return getClient().get('/api/modes/editor-options').then(r => r.data)
+}
+
+export function createMode(data) {
+  return getClient().post('/api/modes', data).then(r => r.data)
+}
+
+export function updateMode(name, data) {
+  return getClient().put(`/api/modes/${encodeURIComponent(name)}`, data).then(r => r.data)
+}
+
+export function deleteMode(name) {
+  return getClient().delete(`/api/modes/${encodeURIComponent(name)}`).then(r => r.data)
+}
+
 export function getCurrentMode() {
   return getClient().get('/api/modes/current').then(r => r.data)
 }

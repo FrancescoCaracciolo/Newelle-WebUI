@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import * as api from '../api/settings'
+import { useSkillsStore } from './skills'
 
 export const useSettingsStore = defineStore('settings', {
   state: () => ({
@@ -18,6 +19,7 @@ export const useSettingsStore = defineStore('settings', {
     currentProfile: '',
     modes: [],
     currentMode: '',
+    modeEditorOptions: { prompts: [], tools: [], skills: [], icons: [], states: [] },
   }),
 
   actions: {
@@ -187,16 +189,110 @@ export const useSettingsStore = defineStore('settings', {
       this.currentMode = res.mode
     },
 
-    async setActiveMode(name) {
-      await api.setActiveMode(name)
-      this.currentMode = name
-      // A mode can force tools on/off and toggle/override prompts, so refetch
-      // those panels to keep the UI in sync after a switch.
+    async fetchMode(name) {
+      return await api.getMode(name)
+    },
+
+    async fetchModeEditorOptions() {
+      let options = null
+      try {
+        options = await api.getModeEditorOptions()
+      } catch (_error) {
+        // Older/running API processes may not have the aggregate endpoint yet.
+        // The established settings endpoints contain the same live catalog and
+        // make a safe compatibility fallback.
+      }
+
+      const hasPrompts = Array.isArray(options?.prompts) && options.prompts.length > 0
+      const hasTools = Array.isArray(options?.tools) && options.tools.length > 0
+      const hasSkills = Array.isArray(options?.skills) && options.skills.length > 0
+      const skillsStore = useSkillsStore()
+
+      let fallbackPrompts = []
+      let fallbackTools = []
+      if (!hasPrompts || !hasTools) {
+        const [prompts, tools] = await Promise.all([
+          api.getPrompts(),
+          api.getTools(),
+        ])
+        fallbackPrompts = prompts.map(prompt => ({
+          key: prompt.key,
+          name: prompt.name,
+          description: prompt.description || '',
+          profile_text: prompt.text || '',
+        }))
+
+        const groups = new Map()
+        for (const tool of tools) {
+          const groupName = tool.tools_group || ''
+          if (!groups.has(groupName)) groups.set(groupName, [])
+          groups.get(groupName).push({
+            name: tool.name,
+            title: tool.title || tool.name,
+            description: tool.description || '',
+            icon: tool.icon_name || null,
+          })
+        }
+        fallbackTools = [...groups.entries()].map(([name, groupedTools]) => ({
+          name,
+          title: name || 'Other',
+          tools: groupedTools,
+        }))
+      }
+
+      if (!hasSkills) await skillsStore.fetchSkills()
+
+      this.modeEditorOptions = {
+        prompts: hasPrompts ? options.prompts : fallbackPrompts,
+        tools: hasTools ? options.tools : fallbackTools,
+        skills: hasSkills
+          ? options.skills
+          : skillsStore.skills.map(skill => ({
+              name: skill.name,
+              description: skill.description || '',
+            })),
+        icons: Array.isArray(options?.icons) && options.icons.length
+          ? options.icons
+          : ['applications-system-symbolic'],
+        states: Array.isArray(options?.states) && options.states.length
+          ? options.states
+          : ['enable', 'remove', 'no_change'],
+      }
+      return this.modeEditorOptions
+    },
+
+    async refreshModeState() {
       await Promise.all([
         this.fetchModes(),
+        this.fetchCurrentMode(),
+        this.fetchModeEditorOptions(),
         this.fetchTools(),
         this.fetchPrompts(),
       ])
+      await useSkillsStore().fetchSkills()
+    },
+
+    async createMode(data) {
+      const mode = await api.createMode(data)
+      await this.refreshModeState()
+      return mode
+    },
+
+    async updateMode(name, data) {
+      const mode = await api.updateMode(name, data)
+      await this.refreshModeState()
+      return mode
+    },
+
+    async deleteMode(name) {
+      const result = await api.deleteMode(name)
+      await this.refreshModeState()
+      return result
+    },
+
+    async setActiveMode(name) {
+      await api.setActiveMode(name)
+      await this.refreshModeState()
     },
   },
 })
