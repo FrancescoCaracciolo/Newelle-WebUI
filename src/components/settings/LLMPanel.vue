@@ -10,6 +10,14 @@ const selectedModel = ref('')
 const loadingModels = ref(false)
 const providerSettings = ref({})
 
+// LLM duplication
+const showDuplicateDialog = ref(false)
+const duplicable = ref([])
+const duplicateForm = ref({ source: '', title: '', key: '', description: '' })
+const duplicateValues = ref({})
+const duplicating = ref(false)
+const duplicateError = ref('')
+
 const currentProvider = computed(() =>
   settings.llmProviders.find(p => p.key === selectedProvider.value)
 )
@@ -59,6 +67,77 @@ async function updateSetting(key, value) {
   providerSettings.value[key] = value
   await settings.setLlmSettings(selectedProvider.value, { [key]: value })
 }
+
+function suggestDuplicateKey(source) {
+  const existing = new Set(settings.llmProviders.map(p => p.key))
+  if (!existing.has(`${source}_copy`)) return `${source}_copy`
+  let i = 2
+  while (existing.has(`${source}_copy_${i}`)) i++
+  return `${source}_copy_${i}`
+}
+
+async function openDuplicateDialog() {
+  duplicateError.value = ''
+  duplicating.value = false
+  try {
+    const { getDuplicableLlms } = await import('../../api/settings')
+    duplicable.value = await getDuplicableLlms()
+  } catch (error) {
+    duplicateError.value = 'Failed to load duplicable providers'
+  }
+  const source = duplicable.value.find(d => d.key === selectedProvider.value)?.key || duplicable.value[0]?.key || ''
+  resetDuplicateForm(source)
+  showDuplicateDialog.value = true
+}
+
+function resetDuplicateForm(source) {
+  const descriptor = duplicable.value.find(d => d.key === source)
+  duplicateForm.value = {
+    source,
+    title: descriptor ? `${descriptor.title} Copy` : '',
+    key: suggestDuplicateKey(source),
+    description: '',
+  }
+  duplicateValues.value = {}
+  for (const s of descriptor?.settings || []) {
+    duplicateValues.value[s.key] = s.value ?? s.default ?? ''
+  }
+}
+
+function onDuplicateSourceChange() {
+  resetDuplicateForm(duplicateForm.value.source)
+}
+
+async function confirmDuplicate() {
+  duplicateError.value = ''
+  duplicating.value = true
+  try {
+    await settings.duplicateLlm({
+      source: duplicateForm.value.source,
+      key: duplicateForm.value.key.trim(),
+      title: duplicateForm.value.title.trim(),
+      description: duplicateForm.value.description.trim(),
+      values: duplicateValues.value,
+    })
+    showDuplicateDialog.value = false
+    selectedProvider.value = duplicateForm.value.key.trim()
+  } catch (error) {
+    duplicateError.value = error?.response?.data?.detail || error?.message || 'Failed to duplicate provider'
+  } finally {
+    duplicating.value = false
+  }
+}
+
+async function deleteDuplicated() {
+  if (!currentProvider.value?.duplicated) return
+  if (!confirm(`Delete "${currentProvider.value.title}"?`)) return
+  try {
+    await settings.deleteLlmProvider(currentProvider.value.key)
+    selectedProvider.value = settings.llmStatus.provider
+  } catch (error) {
+    alert(error?.response?.data?.detail || 'Failed to delete provider')
+  }
+}
 </script>
 
 <template>
@@ -69,12 +148,105 @@ async function updateSetting(key, value) {
     <!-- Provider Selection -->
     <div class="setting-group">
       <label class="setting-label">Provider</label>
-      <select v-model="selectedProvider" class="setting-select">
-        <option v-for="p in settings.llmProviders" :key="p.key" :value="p.key">
-          {{ p.title }}
-        </option>
-      </select>
+      <div class="provider-row">
+        <select v-model="selectedProvider" class="setting-select">
+          <option v-for="p in settings.llmProviders" :key="p.key" :value="p.key">
+            {{ p.title }}
+          </option>
+        </select>
+        <button
+          class="icon-btn"
+          title="Duplicate LLM provider"
+          @click="openDuplicateDialog"
+        >+</button>
+        <button
+          v-if="currentProvider?.duplicated"
+          class="icon-btn icon-btn-danger"
+          title="Delete duplicated provider"
+          @click="deleteDuplicated"
+        >✕</button>
+      </div>
       <span v-if="currentProvider?.description" class="setting-hint">{{ currentProvider.description }}</span>
+    </div>
+
+    <!-- Duplicate LLM Dialog -->
+    <div v-if="showDuplicateDialog" class="modal-overlay" @click.self="showDuplicateDialog = false">
+      <div class="modal">
+        <h4 class="modal-title">Duplicate LLM</h4>
+        <p v-if="!duplicable.length" class="modal-hint">No duplicable providers available.</p>
+        <template v-else>
+          <div class="setting-group">
+            <label class="setting-label">Source</label>
+            <select v-model="duplicateForm.source" class="setting-select" @change="onDuplicateSourceChange">
+              <option v-for="d in duplicable" :key="d.key" :value="d.key">{{ d.title }}</option>
+            </select>
+          </div>
+          <div class="setting-group">
+            <label class="setting-label">Name</label>
+            <input v-model="duplicateForm.title" type="text" class="setting-input wide" />
+          </div>
+          <div class="setting-group">
+            <label class="setting-label">Key</label>
+            <input v-model="duplicateForm.key" type="text" class="setting-input wide" />
+            <span class="setting-hint">Letters, numbers, '.', '_' and '-' only.</span>
+          </div>
+          <div class="setting-group">
+            <label class="setting-label">Description</label>
+            <input v-model="duplicateForm.description" type="text" class="setting-input wide" />
+          </div>
+          <div
+            v-for="s in duplicable.find(d => d.key === duplicateForm.source)?.settings || []"
+            :key="s.key"
+            class="setting-group"
+          >
+            <label class="setting-label">{{ s.title }}</label>
+            <select
+              v-if="getSettingType(s) === 'combo' && s.values"
+              v-model="duplicateValues[s.key]"
+              class="setting-select"
+            >
+              <option v-for="v in s.values" :key="v[1]" :value="v[1]">{{ v[0] }}</option>
+            </select>
+            <input
+              v-else-if="getSettingType(s) === 'toggle'"
+              v-model="duplicateValues[s.key]"
+              type="checkbox"
+              class="setting-checkbox"
+            />
+            <input
+              v-else-if="getSettingType(s) === 'spin' || getSettingType(s) === 'range'"
+              v-model.number="duplicateValues[s.key]"
+              type="number"
+              class="setting-input"
+              :min="s.min"
+              :max="s.max"
+              :step="s.step || 1"
+            />
+            <textarea
+              v-else-if="getSettingType(s) === 'multiline'"
+              v-model="duplicateValues[s.key]"
+              class="setting-textarea wide"
+              rows="3"
+            ></textarea>
+            <input
+              v-else
+              v-model="duplicateValues[s.key]"
+              :type="s.password ? 'password' : 'text'"
+              class="setting-input wide"
+            />
+            <span v-if="s.description" class="setting-hint">{{ s.description }}</span>
+          </div>
+        </template>
+        <p v-if="duplicateError" class="modal-error">{{ duplicateError }}</p>
+        <div class="modal-actions">
+          <button class="btn" :disabled="duplicating" @click="showDuplicateDialog = false">Cancel</button>
+          <button
+            class="btn btn-primary"
+            :disabled="duplicating || !duplicable.length || !duplicateForm.title.trim() || !duplicateForm.key.trim()"
+            @click="confirmDuplicate"
+          >{{ duplicating ? 'Duplicating...' : 'Duplicate' }}</button>
+        </div>
+      </div>
     </div>
 
     <!-- Model Selection -->
@@ -221,6 +393,115 @@ async function updateSetting(key, value) {
 .model-row {
   display: flex;
   gap: 8px;
+}
+
+.provider-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.provider-row .setting-select {
+  flex: 1;
+}
+
+.icon-btn {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  border-color: var(--accent);
+}
+
+.icon-btn-danger:hover {
+  border-color: #e05b5b;
+  color: #e05b5b;
+}
+
+.setting-input.wide,
+.setting-textarea.wide {
+  width: 100%;
+}
+
+.setting-checkbox {
+  accent-color: var(--accent);
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.modal-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.modal-hint {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.modal-error {
+  font-size: 13px;
+  color: #e05b5b;
+  margin: 8px 0 0;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.btn {
+  padding: 7px 14px;
+  font-size: 13px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .provider-settings {

@@ -152,6 +152,20 @@ export const useSettingsStore = defineStore('settings', {
       await this.fetchLlmStatus()
     },
 
+    async duplicateLlm(data) {
+      const res = await api.duplicateLlm(data)
+      await this.fetchLlmProviders()
+      await this.fetchLlmStatus()
+      return res
+    },
+
+    async deleteLlmProvider(key) {
+      const res = await api.deleteLlmProvider(key)
+      await this.fetchLlmProviders()
+      await this.fetchLlmStatus()
+      return res
+    },
+
     async fetchProviderSettings(category, provider = null) {
       const result = await api.getProviderSettings(category, provider)
       this.providerSettings[category] = result

@@ -258,3 +258,15 @@ export function getLlmSettings(provider) {
 export function setLlmSettings(provider, settings) {
   return getClient().post('/api/llm/settings', { provider, settings }).then(r => r.data)
 }
+
+export function getDuplicableLlms() {
+  return getClient().get('/api/llm/duplicable').then(r => r.data)
+}
+
+export function duplicateLlm(data) {
+  return getClient().post('/api/llm/duplicate', data).then(r => r.data)
+}
+
+export function deleteLlmProvider(key) {
+  return getClient().delete(`/api/llm/providers/${encodeURIComponent(key)}`).then(r => r.data)
+}

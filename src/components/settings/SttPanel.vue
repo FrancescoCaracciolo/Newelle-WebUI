@@ -278,42 +278,11 @@ async function updateSetting(key, value) {
   text-align: right;
 }
 
+/* Toggle visuals come from the global .toggle-btn styles in style.css.
+   Do not re-position the thumb here: mixing scoped transform rules with
+   the global left-based ones pushes the thumb outside the track. */
 .toggle-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  width: 38px;
-  height: 22px;
-}
-
-.toggle-track {
-  width: 34px;
-  height: 18px;
-  background: var(--bg-hover);
-  border-radius: 999px;
-  position: relative;
-  transition: background 0.15s;
-}
-
-.toggle-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  background: var(--text-secondary);
-  border-radius: 50%;
-  transition: transform 0.15s, background 0.15s;
-}
-
-.toggle-btn.on .toggle-track {
-  background: var(--accent);
-}
-
-.toggle-btn.on .toggle-thumb {
-  transform: translateX(16px);
-  background: #fff;
+  flex-shrink: 0;
 }
 
 @media (max-width: 768px) {
