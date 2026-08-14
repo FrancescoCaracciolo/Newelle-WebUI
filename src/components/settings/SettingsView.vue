@@ -11,6 +11,10 @@ import TtsPanel from './TtsPanel.vue'
 import SttPanel from './SttPanel.vue'
 import ExtensionsPanel from './ExtensionsPanel.vue'
 import SkillsPanel from './SkillsPanel.vue'
+import ProviderSettingsPanel from './ProviderSettingsPanel.vue'
+import ContextManagementPanel from './ContextManagementPanel.vue'
+import PermissionsPanel from './PermissionsPanel.vue'
+import InterfaceSettingsPanel from './InterfaceSettingsPanel.vue'
 
 const props = defineProps({
   initialTab: { type: String, default: 'tools' },
@@ -21,13 +25,22 @@ const modesPanel = ref(null)
 
 const tabs = [
   { key: 'llm', label: 'LLM' },
+  { key: 'secondary-llm', label: 'Secondary LLM' },
+  { key: 'embedding', label: 'Embedding' },
+  { key: 'memory', label: 'Long Term Memory' },
+  { key: 'rag', label: 'Documents & RAG' },
+  { key: 'image-generation', label: 'Image Generation' },
+  { key: 'websearch', label: 'Web Search' },
+  { key: 'context', label: 'Context Management' },
+  { key: 'interface-settings', label: 'Interface Settings' },
   { key: 'tools', label: 'Tools' },
   { key: 'prompts', label: 'Prompts' },
   { key: 'tts', label: 'TTS' },
   { key: 'stt', label: 'STT' },
   { key: 'extensions', label: 'Extensions' },
   { key: 'skills', label: 'Skills' },
-  { key: 'interfaces', label: 'Interfaces' },
+  { key: 'interfaces', label: 'External Interfaces' },
+  { key: 'permissions', label: 'Permissions' },
   { key: 'profiles', label: 'Profiles' },
   { key: 'modes', label: 'Modes' },
   { key: 'tasks', label: 'Scheduled Tasks' },
@@ -69,6 +82,48 @@ function selectTab(tab) {
       </nav>
       <div class="settings-panel">
         <LLMPanel v-if="activeTab === 'llm'" />
+        <ProviderSettingsPanel
+          v-if="activeTab === 'secondary-llm'"
+          category="secondary-llm"
+          title="Secondary LLM"
+          description="Configure the model used for background tasks such as memory updates, chat naming, and optional vision routing."
+          enable-label="Use a secondary language model"
+        />
+        <ProviderSettingsPanel
+          v-if="activeTab === 'embedding'"
+          category="embedding"
+          title="Embedding"
+          description="Choose how text is converted into vectors for long-term memory and document retrieval. Changing this may require re-indexing."
+        />
+        <ProviderSettingsPanel
+          v-if="activeTab === 'memory'"
+          category="memory"
+          title="Long Term Memory"
+          description="Retain useful information from older conversations and make it available in future chats."
+          enable-label="Enable long-term memory"
+        />
+        <ProviderSettingsPanel
+          v-if="activeTab === 'rag'"
+          category="rag"
+          title="Local Documents and RAG"
+          description="Index local document folders and retrieve relevant passages for assistant responses."
+          enable-label="Enable indexed document retrieval"
+        />
+        <ProviderSettingsPanel
+          v-if="activeTab === 'image-generation'"
+          category="image-generation"
+          title="Image Generation"
+          description="Choose and configure the engine used to generate images."
+        />
+        <ProviderSettingsPanel
+          v-if="activeTab === 'websearch'"
+          category="websearch"
+          title="Web Search"
+          description="Configure the search provider used for current information from the web."
+          enable-label="Enable web search"
+        />
+        <ContextManagementPanel v-if="activeTab === 'context'" />
+        <InterfaceSettingsPanel v-if="activeTab === 'interface-settings'" />
         <ToolsPanel v-if="activeTab === 'tools'" />
         <PromptsPanel v-if="activeTab === 'prompts'" />
         <TtsPanel v-if="activeTab === 'tts'" />
@@ -76,6 +131,7 @@ function selectTab(tab) {
         <ExtensionsPanel v-if="activeTab === 'extensions'" />
         <SkillsPanel v-if="activeTab === 'skills'" />
         <InterfacesPanel v-if="activeTab === 'interfaces'" />
+        <PermissionsPanel v-if="activeTab === 'permissions'" />
         <ProfilesPanel v-if="activeTab === 'profiles'" />
         <ModesPanel v-if="activeTab === 'modes'" ref="modesPanel" />
         <ScheduledTasksPanel v-if="activeTab === 'tasks'" />
@@ -132,6 +188,7 @@ function selectTab(tab) {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-y: auto;
 }
 
 .tab-btn {

@@ -20,6 +20,8 @@ export const useSettingsStore = defineStore('settings', {
     modes: [],
     currentMode: '',
     modeEditorOptions: { prompts: [], tools: [], skills: [], icons: [], states: [] },
+    providerSettings: {},
+    permissions: null,
   }),
 
   actions: {
@@ -68,6 +70,20 @@ export const useSettingsStore = defineStore('settings', {
     async stopInterface(key) {
       await api.stopInterface(key)
       await this.fetchInterfaces()
+    },
+
+    async fetchInterfaceSettings(key) {
+      return await api.getInterfaceSettings(key)
+    },
+
+    async setInterfaceSettings(key, values) {
+      await api.setInterfaceSettings(key, values)
+      return await this.fetchInterfaceSettings(key)
+    },
+
+    async runInterfaceSettingAction(interfaceKey, key, action = 'primary') {
+      await api.runInterfaceSettingAction(interfaceKey, key, action)
+      return await this.fetchInterfaceSettings(interfaceKey)
     },
 
     async fetchSettings() {
@@ -134,6 +150,33 @@ export const useSettingsStore = defineStore('settings', {
       await api.setLlmSettings(provider, settings)
       await this.fetchLlmSettings(provider)
       await this.fetchLlmStatus()
+    },
+
+    async fetchProviderSettings(category, provider = null) {
+      const result = await api.getProviderSettings(category, provider)
+      this.providerSettings[category] = result
+      return result
+    },
+
+    async setProviderSettings(category, data) {
+      const result = await api.setProviderSettings(category, data)
+      this.providerSettings[category] = result
+      return result
+    },
+
+    async runProviderSettingAction(category, provider, key, action = 'primary') {
+      await api.runProviderSettingAction(category, provider, key, action)
+      return await this.fetchProviderSettings(category, provider)
+    },
+
+    async fetchPermissions() {
+      this.permissions = await api.getPermissions()
+      return this.permissions
+    },
+
+    async setPermissions(values) {
+      this.permissions = await api.setPermissions(values)
+      return this.permissions
     },
 
     async fetchProfiles() {

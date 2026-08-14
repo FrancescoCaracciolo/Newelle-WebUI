@@ -60,6 +60,18 @@ export function getInterfaces() {
   return getClient().get('/api/interfaces').then(r => r.data)
 }
 
+export function getInterfaceSettings(interfaceKey) {
+  return getClient().get(`/api/interfaces/${encodeURIComponent(interfaceKey)}/settings`).then(r => r.data)
+}
+
+export function setInterfaceSettings(interfaceKey, settings) {
+  return getClient().put(`/api/interfaces/${encodeURIComponent(interfaceKey)}/settings`, { settings }).then(r => r.data)
+}
+
+export function runInterfaceSettingAction(interfaceKey, key, action = 'primary') {
+  return getClient().post(`/api/interfaces/${encodeURIComponent(interfaceKey)}/settings/action`, { key, action }).then(r => r.data)
+}
+
 export function setInterfaceEnabled(interfaceKey, enabled) {
   return getClient().post('/api/interfaces/set-enabled', { interface_key: interfaceKey, enabled }).then(r => r.data)
 }
@@ -142,6 +154,32 @@ export function getCurrentMode() {
 
 export function setActiveMode(mode) {
   return getClient().post('/api/modes/set-active', { mode }).then(r => r.data)
+}
+
+export function getProviderSettings(category, provider) {
+  return getClient().get(`/api/provider-settings/${encodeURIComponent(category)}`, {
+    params: provider ? { provider } : undefined,
+  }).then(r => r.data)
+}
+
+export function setProviderSettings(category, data) {
+  return getClient().put(`/api/provider-settings/${encodeURIComponent(category)}`, data).then(r => r.data)
+}
+
+export function runProviderSettingAction(category, provider, key, action = 'primary') {
+  return getClient().post(`/api/provider-settings/${encodeURIComponent(category)}/action`, {
+    provider,
+    key,
+    action,
+  }).then(r => r.data)
+}
+
+export function getPermissions() {
+  return getClient().get('/api/permissions').then(r => r.data)
+}
+
+export function setPermissions(data) {
+  return getClient().put('/api/permissions', data).then(r => r.data)
 }
 
 export function getScheduledTasks() {

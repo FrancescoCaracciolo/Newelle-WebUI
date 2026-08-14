@@ -117,7 +117,7 @@ async function stopTest() {
               class="setting-select"
               @change="updateSetting(s.key, $event.target.value)"
             >
-              <option v-for="v in s.values" :key="v[0]" :value="v[0]">{{ v[1] }}</option>
+              <option v-for="v in s.values" :key="v[1]" :value="v[1]">{{ v[0] }}</option>
             </select>
             <!-- Spin (number) -->
             <input
