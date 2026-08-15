@@ -59,6 +59,14 @@ async function toggleGroup(group) {
 function toggleCollapse(name) {
   collapsed.value = { ...collapsed.value, [name]: !collapsed.value[name] }
 }
+
+// Toggles manage the Normal (profile) configuration. When the active Mode
+// overrides a tool at runtime, badge it so the runtime difference is visible.
+function overrideTitle(item) {
+  if (item.mode_override === 'enable') return 'The active mode forces this tool on at runtime'
+  if (item.mode_override === 'remove') return 'The active mode forces this tool off at runtime'
+  return ''
+}
 </script>
 
 <template>
@@ -98,15 +106,18 @@ function toggleCollapse(name) {
               <span class="tool-name">{{ tool.title || tool.name || tool.key }}</span>
               <span v-if="tool.description" class="tool-desc">{{ tool.description }}</span>
             </div>
-            <button
-              class="toggle-btn"
-              :class="{ on: tool.enabled }"
-              @click="toggleTool(tool)"
-            >
-              <span class="toggle-track">
-                <span class="toggle-thumb"></span>
-              </span>
-            </button>
+            <div class="tool-controls">
+              <span v-if="tool.mode_override" class="mode-chip" :title="overrideTitle(tool)">mode</span>
+              <button
+                class="toggle-btn"
+                :class="{ on: tool.enabled }"
+                @click="toggleTool(tool)"
+              >
+                <span class="toggle-track">
+                  <span class="toggle-thumb"></span>
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -206,6 +217,26 @@ function toggleCollapse(name) {
 .tool-desc {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.tool-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mode-chip {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  cursor: help;
 }
 
 /* Toggle visuals come from the global .toggle-btn styles in style.css.

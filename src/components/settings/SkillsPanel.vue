@@ -16,6 +16,14 @@ async function toggle(skill) {
   await skills.setEnabled(skill.name, !skill.enabled)
 }
 
+// Toggles manage the Normal (profile) configuration. When the active Mode
+// overrides a skill at runtime, badge it so the runtime difference is visible.
+function overrideTitle(skill) {
+  if (skill.mode_override === 'enable') return 'The active mode forces this skill on at runtime'
+  if (skill.mode_override === 'remove') return 'The active mode forces this skill off at runtime'
+  return ''
+}
+
 async function remove(skill) {
   if (!confirm(`Remove skill "${skill.name}"? This deletes its directory.`)) return
   busy.value = true
@@ -95,6 +103,7 @@ async function onFileChanged(e) {
               <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
             </svg>
           </button>
+          <span v-if="skill.mode_override" class="mode-chip" :title="overrideTitle(skill)">mode</span>
           <button
             class="toggle-btn"
             :class="{ on: skill.enabled }"
@@ -216,6 +225,19 @@ async function onFileChanged(e) {
 .icon-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.mode-chip {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  cursor: help;
 }
 
 /* Toggle visuals come from the global .toggle-btn styles in style.css.
