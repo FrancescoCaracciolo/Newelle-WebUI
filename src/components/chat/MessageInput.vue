@@ -1,14 +1,15 @@
 <script setup>
-import { ref, nextTick, onBeforeUnmount, computed } from 'vue'
+import { ref, nextTick, onBeforeUnmount, computed, watch } from 'vue'
 import { recognizeSpeech } from '../../api/stt'
 import { uploadChatImage } from '../../api/images'
 import { useChatsStore } from '../../stores/chats'
 import VoiceRecorder from '../../utils/voiceRecorder'
 
-const emit = defineEmits(['send', 'stop', 'regenerate'])
+const emit = defineEmits(['send', 'stop', 'regenerate', 'remove-pending'])
 const props = defineProps({
   disabled: Boolean,
   streaming: Boolean,
+  pendingMessages: { type: Array, default: () => [] },
 })
 
 const chats = useChatsStore()
@@ -21,26 +22,47 @@ const attaching = ref(false)
 const attachError = ref('')
 // Pending image path(s) to prepend as ```image``` blocks when sending.
 const pendingImages = ref([])
+const sendMode = ref('queue')
 
 let recorder = null
+let draftChatId = null
+
+function saveDraft() {
+  if (draftChatId != null) chats.drafts[draftChatId] = { text: text.value, images: [...pendingImages.value] }
+}
+watch(() => chats.currentChatId, id => {
+  saveDraft()
+  recorder?.cancel()
+  if (recorder) recorder.onTranscript = null
+  recorder = null
+  draftChatId = id
+  text.value = chats.drafts[id]?.text || ''
+  pendingImages.value = [...(chats.drafts[id]?.images || [])]
+  attachError.value = ''
+  nextTick(autoResize)
+}, { immediate: true, flush: 'sync' })
 
 const hasChat = computed(() => chats.currentChatId !== null)
+
+watch(() => props.streaming, (streaming) => {
+  if (!streaming) sendMode.value = 'queue'
+})
 
 function buildImageBlock(path) {
   return '```image\n' + path + '\n```'
 }
 
-function handleSend() {
+function handleSend(mode = props.streaming ? sendMode.value : 'send') {
   let msg = text.value.trim()
   if (!msg && !pendingImages.value.length) return
   if (props.disabled) return
   // Prepend any pending image blocks, mirroring the desktop app.
   if (pendingImages.value.length) {
-    const blocks = pendingImages.value.map(buildImageBlock).join('\n')
+    const blocks = pendingImages.value.map(image => buildImageBlock(image.path)).join('\n')
     msg = blocks + '\n' + msg
     pendingImages.value = []
   }
-  emit('send', msg)
+  emit('send', msg, mode)
   text.value = ''
   nextTick(() => autoResize())
 }
@@ -68,12 +90,14 @@ async function toggleRecording() {
 }
 
 async function startRecording() {
+  const recordingChatId = chats.currentChatId
   if (!recorder) {
     recorder = new VoiceRecorder()
     recorder.onTranscript = (transcript) => {
-      if (transcript) {
+      if (transcript && chats.currentChatId === recordingChatId) {
         text.value = text.value ? text.value + ' ' + transcript : transcript
         nextTick(() => {
+          if (chats.currentChatId !== recordingChatId) return
           autoResize()
           handleSend()
         })
@@ -118,16 +142,22 @@ async function onImageChanged(e) {
     attachError.value = 'Please select an image file'
     return
   }
-  if (!chats.currentChatId) {
+  if (chats.currentChatId == null) {
     attachError.value = 'Open or create a chat before attaching an image'
     return
   }
   attaching.value = true
+  const chatId = chats.currentChatId
   attachError.value = ''
   try {
-    const res = await uploadChatImage(chats.currentChatId, file)
+    const res = await uploadChatImage(chatId, file)
     if (res?.path) {
-      pendingImages.value = [...pendingImages.value, { path: res.path, name: file.name }]
+      const image = { path: res.path, name: file.name }
+      if (chats.currentChatId === chatId) pendingImages.value = [...pendingImages.value, image]
+      else {
+        const draft = chats.drafts[chatId] || { text: '', images: [] }
+        chats.drafts[chatId] = { ...draft, images: [...draft.images, image] }
+      }
     }
   } catch (err) {
     attachError.value = err.response?.data?.detail || 'Failed to attach image'
@@ -141,6 +171,7 @@ function removePendingImage(idx) {
 }
 
 onBeforeUnmount(() => {
+  saveDraft()
   if (recorder) {
     recorder.cancel()
   }
@@ -149,6 +180,25 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="message-input-area">
+    <div v-if="pendingMessages.length" class="pending-messages">
+      <div class="pending-heading">
+        <span>Pending messages</span>
+        <span class="pending-count">{{ pendingMessages.length }}</span>
+      </div>
+      <div v-for="pending in pendingMessages" :key="pending.id" class="pending-item">
+        <span class="pending-kind" :class="{ steering: pending.steer }">
+          {{ pending.steer ? 'Steer' : 'Queue' }}
+        </span>
+        <span class="pending-preview">{{ pending.preview || pending.message }}</span>
+        <button
+          class="pending-remove"
+          type="button"
+          title="Remove pending message"
+          :aria-label="`Remove pending message: ${pending.preview || pending.message}`"
+          @click="$emit('remove-pending', pending.id)"
+        >×</button>
+      </div>
+    </div>
     <div v-if="pendingImages.length || attachError" class="attach-preview">
       <div v-for="(img, idx) in pendingImages" :key="img.path" class="attach-chip">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -165,7 +215,7 @@ onBeforeUnmount(() => {
       <textarea
         ref="textarea"
         v-model="text"
-        placeholder="Type a message..."
+        :placeholder="streaming ? 'Message while Newelle is replying…' : 'Type a message…'"
         :disabled="disabled && !streaming"
         @keydown="handleKeydown"
         @input="autoResize"
@@ -201,16 +251,49 @@ onBeforeUnmount(() => {
             <rect x="6" y="6" width="12" height="12" rx="2"/>
           </svg>
         </button>
-        <button
-          v-if="streaming"
-          class="action-btn stop-btn"
-          @click="$emit('stop')"
-          title="Stop"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <rect x="6" y="6" width="12" height="12" rx="2"/>
-          </svg>
-        </button>
+        <template v-if="streaming">
+          <div class="send-mode" role="group" aria-label="Message timing">
+            <button
+              type="button"
+              :class="{ selected: sendMode === 'queue' }"
+              :aria-pressed="sendMode === 'queue'"
+              title="Send after the current reply"
+              @click="sendMode = 'queue'"
+            >Queue</button>
+            <button
+              type="button"
+              :class="{ selected: sendMode === 'steer' }"
+              :aria-pressed="sendMode === 'steer'"
+              title="Add to the next model request"
+              @click="sendMode = 'steer'"
+            >Steer</button>
+          </div>
+          <button
+            class="send-btn"
+            :class="{ 'steer-send': sendMode === 'steer' }"
+            :disabled="disabled || (!text.trim() && !pendingImages.length)"
+            @click="handleSend()"
+            :title="sendMode === 'steer' ? 'Steer the current response' : 'Queue for after the current response'"
+          >
+            <svg v-if="sendMode === 'steer'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 12h15"/><path d="m13 6 6 6-6 6"/><path d="M4 5v14"/>
+            </svg>
+            <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+          </button>
+          <button
+            class="action-btn stop-btn"
+            @click="$emit('stop')"
+            title="Stop"
+            aria-label="Stop generation"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2"/>
+            </svg>
+          </button>
+        </template>
         <template v-else>
           <button
             class="action-btn"
@@ -226,7 +309,7 @@ onBeforeUnmount(() => {
           <button
             class="send-btn"
             :disabled="disabled || (!text.trim() && !pendingImages.length)"
-            @click="handleSend"
+            @click="handleSend()"
             title="Send"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -246,6 +329,81 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--border);
   background: var(--bg-primary);
   flex-shrink: 0;
+}
+
+.pending-messages {
+  max-width: 800px;
+  margin: 0 auto 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+}
+
+.pending-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pending-count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.pending-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.pending-kind {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.pending-kind.steering {
+  color: var(--accent);
+}
+
+.pending-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-remove {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.pending-remove:hover {
+  background: var(--bg-hover);
+  color: var(--red);
 }
 
 .input-container {
@@ -344,6 +502,17 @@ textarea::placeholder {
   background: var(--accent-hover);
 }
 
+.send-btn.steer-send {
+  background: var(--bg-tertiary);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.send-btn.steer-send:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+}
+
 .send-btn:disabled {
   background: var(--bg-hover);
   color: var(--text-muted);
@@ -369,6 +538,39 @@ textarea::placeholder {
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+.send-mode {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+}
+
+.send-mode button {
+  padding: 5px 7px;
+  border-radius: calc(var(--radius) - 2px);
+  color: var(--text-muted);
+  font-size: 11px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.send-mode button:hover {
+  color: var(--text-primary);
+}
+
+.send-mode button.selected {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 560px) {
+  .send-mode button {
+    padding-inline: 5px;
+    font-size: 10px;
+  }
 }
 
 .attach-chip {

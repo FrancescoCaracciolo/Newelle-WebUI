@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 import { useChatsStore } from '../../stores/chats'
 import { useMessagesStore } from '../../stores/messages'
 import { ref } from 'vue'
+import { useWorkspacesStore } from '../../stores/workspaces'
 
 const props = defineProps({
   chat: Object,
@@ -13,6 +14,23 @@ const router = useRouter()
 const chats = useChatsStore()
 const messages = useMessagesStore()
 const showMenu = ref(false)
+const workspaces = useWorkspacesStore()
+const transferDialog = ref(null)
+
+async function moveChat(id) {
+  if (await workspaces.move(props.chat.id, id)) transferDialog.value?.close()
+}
+
+async function openTransfer() {
+  showMenu.value = false
+  workspaces.error = ''
+  try {
+    await workspaces.fetch()
+    transferDialog.value?.showModal()
+  } catch (error) {
+    workspaces.error = error.response?.data?.detail || 'Could not load workspaces.'
+  }
+}
 
 async function selectChat() {
   await chats.selectChat(props.chat.id)
@@ -57,12 +75,31 @@ function toggleMenu(e) {
     </button>
     <div v-if="showMenu" class="item-menu" @click.stop>
       <button @click="handleCopy">Duplicate</button>
+      <button :disabled="messages.generating || workspaces.busy" @click="openTransfer">Move to Workspace</button>
       <button class="danger" @click="handleDelete">Delete</button>
     </div>
   </div>
+  <Teleport to="body">
+    <dialog ref="transferDialog" class="transfer-dialog" @cancel="workspaces.busy && $event.preventDefault()">
+      <h3>Move to Workspace</h3>
+      <p>{{ chat.name }}</p>
+      <button v-for="workspace in workspaces.workspaces.filter(w => w.id !== workspaces.activeId)" :key="workspace.id"
+        :disabled="workspaces.busy || messages.generating" @click="moveChat(workspace.id)">
+        {{ workspace.name }}<small>{{ workspace.path }}</small>
+      </button>
+      <p v-if="workspaces.error" role="alert">{{ workspaces.error }}</p>
+      <button :disabled="workspaces.busy" @click="transferDialog.close()">Cancel</button>
+    </dialog>
+  </Teleport>
 </template>
 
 <style scoped>
+.transfer-dialog { margin: auto; padding: 24px; width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); }
+.transfer-dialog::backdrop { background: #0008; }
+.transfer-dialog button { display: block; width: 100%; padding: 12px; text-align: left; border-radius: 6px; overflow-wrap: anywhere; }
+.transfer-dialog button:hover { background: var(--bg-hover); }
+.transfer-dialog small { display: block; color: var(--text-muted); }
+.transfer-dialog p { overflow-wrap: anywhere; margin: 12px 0; }
 .chat-item {
   display: flex;
   align-items: center;

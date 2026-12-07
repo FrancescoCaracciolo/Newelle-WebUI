@@ -1,8 +1,9 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useChatsStore } from '../../stores/chats'
 import { useMessagesStore } from '../../stores/messages'
 import { useSettingsStore } from '../../stores/settings'
+import { useWorkspacesStore } from '../../stores/workspaces'
 import MessageList from './MessageList.vue'
 import MessageInput from './MessageInput.vue'
 import StreamingIndicator from './StreamingIndicator.vue'
@@ -10,12 +11,64 @@ import StreamingIndicator from './StreamingIndicator.vue'
 const chats = useChatsStore()
 const messages = useMessagesStore()
 const settings = useSettingsStore()
+const workspaces = useWorkspacesStore()
 
 const hasChat = computed(() => chats.currentChatId !== null)
 const showStreaming = computed(() => messages.streaming)
 
 const showModelPicker = ref(false)
 const showModePicker = ref(false)
+const sendError = ref('')
+const folderNotice = ref('')
+
+async function sendMessage(text, mode = 'send') {
+  sendError.value = ''
+  folderNotice.value = ''
+  if (mode === 'queue' || mode === 'steer') {
+    const targetChatId = messages.activeChatId ?? chats.currentChatId
+    try {
+      await messages.queue(text, mode === 'steer', targetChatId)
+    } catch (error) {
+      sendError.value = error.response?.data?.detail || 'Could not queue the message.'
+      await messages.refreshPending(targetChatId)
+    }
+    return
+  }
+  const cd = text.match(/^\/cd(?:\s+([\s\S]*))?$/)
+  if (cd) {
+    const path = cd[1]?.trim()
+    if (!path || await workspaces.changePath(path)) {
+      folderNotice.value = `Workspace folder: ${workspaces.active?.path || ''}`
+    } else {
+      sendError.value = workspaces.error
+    }
+    return
+  }
+  try { await messages.send(text) }
+  catch (error) { sendError.value = error.response?.data?.detail || 'Could not send the message.' }
+}
+
+async function removePendingMessage(id) {
+  try {
+    await messages.removeQueued(id, chats.currentChatId)
+  } catch (error) {
+    console.error('Failed to remove pending message:', error)
+    await messages.refreshPending(chats.currentChatId)
+  }
+}
+
+watch(() => chats.currentChatId, (chatId) => {
+  messages.pendingMessages = []
+  if (chatId != null) messages.refreshPending(chatId)
+}, { immediate: true })
+
+const pendingRefreshTimer = setInterval(() => {
+  if (messages.streaming && chats.currentChatId != null) {
+    messages.refreshPending(chats.currentChatId)
+  }
+}, 1500)
+
+onBeforeUnmount(() => clearInterval(pendingRefreshTimer))
 
 const currentProvider = computed(() =>
   settings.llmProviders.find(p => p.key === settings.llmStatus.provider)
@@ -59,6 +112,8 @@ function toggleModePicker() {
 
 <template>
   <div class="chat-view">
+    <p v-if="sendError" role="alert">{{ sendError }}</p>
+    <p v-if="folderNotice" role="status">{{ folderNotice }}</p>
     <div v-if="!hasChat" class="empty-chat">
       <div class="empty-icon">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
@@ -148,9 +203,11 @@ function toggleModePicker() {
         :tool-results="messages.streaming ? messages.toolResults : []"
       />
       <MessageInput
-        :disabled="messages.generating"
+        :disabled="workspaces.busy || (messages.generating && !messages.streaming)"
         :streaming="messages.streaming"
-        @send="messages.send"
+        :pending-messages="messages.pendingMessages"
+        @send="sendMessage"
+        @remove-pending="removePendingMessage"
         @stop="messages.stop"
         @regenerate="messages.regenerate"
       />

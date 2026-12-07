@@ -6,6 +6,7 @@ export const useChatsStore = defineStore('chats', {
     chats: [],
     currentChatId: null,
     loading: false,
+    drafts: {},
   }),
 
   getters: {
@@ -13,7 +14,7 @@ export const useChatsStore = defineStore('chats', {
       return state.chats.find(c => c.id === state.currentChatId) || null
     },
     unfolderedChats(state) {
-      return state.chats.filter(c => !c.folder_id)
+      return state.chats.filter(c => c.folder_id == null && !c.call)
     },
     chatsByFolder: (state) => (folderId) => {
       return state.chats.filter(c => c.folder_id === folderId)
@@ -37,7 +38,7 @@ export const useChatsStore = defineStore('chats', {
     async createChat(data = {}) {
       const result = await createChat(data)
       await this.fetchChats()
-      if (result.chat_id) {
+      if (result.chat_id != null) {
         this.currentChatId = result.chat_id
       }
       return result
@@ -63,8 +64,8 @@ export const useChatsStore = defineStore('chats', {
     },
 
     async selectChat(chatId) {
-      this.currentChatId = chatId
       await chooseChat(chatId)
+      this.currentChatId = chatId
     },
 
     async branchChat(chatId, messageId, sourceChatId) {

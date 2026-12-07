@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useSettingsStore } from '../../stores/settings'
+import WorkspaceControls from '../layout/WorkspaceControls.vue'
 
 const settingsStore = useSettingsStore()
 const busy = ref(false)
@@ -10,6 +11,7 @@ const error = ref('')
 const values = computed(() => settingsStore.settings || {})
 
 const chatToggles = [
+  ['hide-workspaces', 'Hide workspace selector', 'Hide the workspace dropdown in the sidebar.'],
   ['display-latex', 'Display LaTeX', 'Render LaTeX formulas in chat messages.'],
   ['expand-reasoning', 'Expand reasoning by default', 'Keep reasoning details expanded when a response finishes.'],
   ['compact-mode', 'Compact tool calls', 'Group tool calls from each agent iteration into one expandable block.'],
@@ -54,6 +56,10 @@ function apiError(e, fallback) {
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
 
     <template v-if="!loading">
+      <section class="settings-section">
+        <h4>Workspaces</h4>
+        <WorkspaceControls manage-only />
+      </section>
       <section class="settings-section">
         <h4>Appearance</h4>
         <div class="setting-row">

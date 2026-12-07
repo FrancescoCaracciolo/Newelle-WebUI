@@ -1,11 +1,15 @@
 <script setup>
-import { onMounted, computed } from 'vue'
+import { onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useChatsStore } from '../../stores/chats'
 import { useFoldersStore } from '../../stores/folders'
 import { useConnectionStore } from '../../stores/connection'
 import ChatListItem from './ChatListItem.vue'
 import FolderItem from './FolderItem.vue'
+import WorkspaceControls from './WorkspaceControls.vue'
+import { useWorkspacesStore } from '../../stores/workspaces'
+import { useSettingsStore } from '../../stores/settings'
+import { useMessagesStore } from '../../stores/messages'
 
 const props = defineProps({
   open: Boolean,
@@ -16,17 +20,44 @@ const router = useRouter()
 const chats = useChatsStore()
 const folders = useFoldersStore()
 const connection = useConnectionStore()
+const workspaces = useWorkspacesStore()
+const settings = useSettingsStore()
+const messages = useMessagesStore()
+let refreshTimer
+let refreshing = false
+let disposed = false
+
+watch(() => workspaces.revision, () => {
+  if (!router.currentRoute.value.path.startsWith('/settings')) {
+    router.replace(chats.currentChatId != null ? { name: 'chat-id', params: { id: chats.currentChatId } } : { name: 'chat' })
+  }
+})
 
 const unfolderedChats = computed(() => chats.unfolderedChats)
 
 onMounted(async () => {
-  await Promise.all([chats.fetchChats(), folders.fetchFolders()])
+  try {
+    await Promise.all([workspaces.fetch(), settings.fetchSettings(), chats.fetchChats(), folders.fetchFolders()])
+  } catch (error) {
+    workspaces.error = error.response?.data?.detail || 'Could not load workspaces.'
+  }
+  if (disposed) return
+  refreshTimer = setInterval(async () => {
+    if (refreshing || workspaces.busy || messages.generating || !connection.connected) return
+    refreshing = true
+    try { await workspaces.fetch(); await settings.fetchSettings() } catch { /* Keep the last successful snapshot. */ }
+    finally { refreshing = false }
+  }, 5000)
+})
+onBeforeUnmount(() => {
+  disposed = true
+  clearInterval(refreshTimer)
 })
 
 async function handleNewChat() {
   try {
     const result = await chats.createChat()
-    if (result?.chat_id) {
+    if (result?.chat_id != null) {
       router.push({ name: 'chat-id', params: { id: result.chat_id } })
     }
   } catch (e) {
@@ -58,6 +89,7 @@ function goSettings(tab) {
       </button>
     </div>
 
+    <WorkspaceControls />
     <div class="sidebar-content">
       <div v-if="chats.loading" class="loading-text">Loading chats...</div>
 
